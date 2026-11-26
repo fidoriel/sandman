@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Pod
+metadata: {name: curler}
+spec:
+  restartPolicy: Never
+  containers:
+  - name: curl
+    image: curlimages/curl:8.5.0
+    command: ["sh", "-c", "time curl -m 60 http://sleeper:8000/; echo ---; sleep 3600"]
