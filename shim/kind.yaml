@@ -1,0 +1,8 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+# Register the sandman runtime: runtime_type io.containerd.sandman.v2 makes
+# containerd run the binary containerd-shim-sandman-v2 from PATH.
+containerdConfigPatches:
+- |-
+  [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.sandman]
+    runtime_type = "io.containerd.sandman.v2"

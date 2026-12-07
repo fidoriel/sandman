@@ -1,0 +1,3 @@
+[submodule "benchmarks/lean/putnam/PutnamBench"]
+	path = benchmarks/lean/putnam/PutnamBench
+	url = https://github.com/trishullab/PutnamBench.git

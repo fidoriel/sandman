@@ -1,0 +1,40 @@
+# Stand-in for the shim's control socket: listens on /run/sandman/<pod-uid>.sock
+# on the node and logs every command. POD_UID is substituted by test.sh.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: mock-shim}
+data:
+  shim.py: |
+    import os, socket, time
+    path = f"/run/sandman/{os.environ['POD_UID']}.sock"
+    if os.path.exists(path):
+        os.unlink(path)
+    s = socket.socket(socket.AF_UNIX)
+    s.bind(path)
+    os.chmod(path, 0o666)  # the proxy runs as non-root
+    s.listen()
+    print("listening on", path, flush=True)
+    while True:
+        c, _ = s.accept()
+        cmd = c.makefile().readline().strip()
+        print(f"{time.time():.3f} shim {cmd}", flush=True)
+        c.close()
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: mock-shim, namespace: default}
+spec:
+  containers:
+  - name: shim
+    image: python:3.12-alpine
+    command: ["python", "-u", "/app/shim.py"]
+    env:
+    - {name: POD_UID, value: "__POD_UID__"}
+    volumeMounts:
+    - {name: sandman-run, mountPath: /run/sandman}
+    - {name: shim, mountPath: /app}
+  volumes:
+  - name: sandman-run
+    hostPath: {path: /run/sandman, type: DirectoryOrCreate}
+  - name: shim
+    configMap: {name: mock-shim}

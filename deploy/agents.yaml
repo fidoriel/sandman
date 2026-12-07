@@ -1,0 +1,38 @@
+# N agents (StatefulSet: pods agents-0..) that stay resident and idle: with sandman they sleep while a
+# request runs, so their requests can be small while asleep.
+# __START_AT__ and __PROXY_URL__ are substituted by load-test.sh.
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: agents, namespace: default}
+spec:
+  serviceName: agents
+  podManagementPolicy: Parallel   # all at once; the names agents-0.. give the index
+  replicas: 10
+  selector: {matchLabels: {app: agent}}
+  template:
+    metadata:
+      labels: {app: agent}
+      annotations:
+        # what an agent needs while awake: waking waits until the node has it
+        sandman.io/wake-requests: '{"agent":{"memory":"__WAKE_MEM__"}}'
+    spec:
+      runtimeClassName: sandman
+      containers:
+      - name: agent
+        image: python:3.12-alpine
+        command: ["python", "-u", "/app/agent.py"]
+        resources:
+          requests: {memory: 128Mi}   # small so 10 pods are schedulable on a 4 GiB node
+          limits: {memory: 1280Mi}
+        env:
+        - {name: MEM_MIB, value: "1024"}
+        - {name: WINDOW_SECONDS, value: "45"}
+        - {name: SPACING_SECONDS, value: "0"}
+        - {name: START_AT, value: "__START_AT__"}
+        - {name: PROXY_URL, value: "__PROXY_URL__"}
+        volumeMounts:
+        - {name: script, mountPath: /app}
+      volumes:
+      - name: script
+        configMap: {name: agent-script}

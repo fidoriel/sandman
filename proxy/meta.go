@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -23,7 +24,8 @@ func newKubernetesClient() (kubernetes.Interface, error) {
 	return kubernetes.NewForConfig(cfg)
 }
 
-func podIDForRequest(ctx context.Context, cs kubernetes.Interface, r *http.Request) (string, error) {
+// findPodByIP returns the pod whose IP is the source address of r.
+func findPodByIP(ctx context.Context, cs kubernetes.Interface, r *http.Request) (*corev1.Pod, error) {
 	ip, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		ip = r.RemoteAddr
@@ -31,9 +33,10 @@ func podIDForRequest(ctx context.Context, cs kubernetes.Interface, r *http.Reque
 
 	pods, err := cs.CoreV1().Pods("").List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	for _, pod := range pods.Items {
+	for i := range pods.Items {
+		pod := &pods.Items[i]
 		matches := pod.Status.PodIP == ip
 		for _, podIP := range pod.Status.PodIPs {
 			matches = matches || podIP.IP == ip
@@ -42,9 +45,9 @@ func podIDForRequest(ctx context.Context, cs kubernetes.Interface, r *http.Reque
 			continue
 		}
 		if pod.UID == "" {
-			return "", fmt.Errorf("pod %s/%s has no UID", pod.Namespace, pod.Name)
+			return nil, fmt.Errorf("pod %s/%s has no UID", pod.Namespace, pod.Name)
 		}
-		return string(pod.UID), nil
+		return pod, nil
 	}
-	return "", fmt.Errorf("no pod found for IP %q", ip)
+	return nil, fmt.Errorf("no pod found for IP %q", ip)
 }

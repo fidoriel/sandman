@@ -34,3 +34,10 @@ go.work.sum
 .DS_Store
 containerd-shim-sandman-v2
 proxy/proxy
+tools/ctl/ctl
+results/
+benchmarks/lean/putnam/build.log
+benchmarks/lean/putnam/time.log
+shim/shim
+
+benchmarks/plots/

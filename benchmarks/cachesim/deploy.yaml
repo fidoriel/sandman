@@ -1,0 +1,37 @@
+# cachesim between the sandman proxy and the real API. TARGET_URL is templated,
+# e.g. https://api.mistral.ai. Point the sandman proxy's TARGET_URL at
+# http://cachesim.default:8001. Recordings live on the node in /var/lib/cachesim.
+# CACHE_MODE: auto (record on miss) | replay (miss = 504) | passthrough.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cachesim, namespace: default}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: cachesim}}
+  template:
+    metadata: {labels: {app: cachesim}}
+    spec:
+      containers:
+      - name: cachesim
+        image: cachesim:dev
+        imagePullPolicy: Never
+        env:
+        - {name: TARGET_URL, value: "__TARGET_URL__"}
+        - {name: CACHE_MODE, value: "auto"}
+        - {name: CACHE_DIR, value: /cache/trajectory}   # one dir per KEY_MODE: the recordings do not match across modes
+        - {name: KEY_MODE, value: trajectory}
+        - {name: LATENCY_SCALE, value: "1"}
+        ports: [{containerPort: 8001}]
+        volumeMounts:
+        - {name: cache, mountPath: /cache}
+      securityContext: {fsGroup: 65532}
+      volumes:
+      - name: cache
+        hostPath: {path: /var/lib/cachesim, type: DirectoryOrCreate}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: cachesim, namespace: default}
+spec:
+  selector: {app: cachesim}
+  ports: [{port: 8001, targetPort: 8001}]

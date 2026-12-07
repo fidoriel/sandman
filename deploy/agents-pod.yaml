@@ -1,0 +1,31 @@
+# The same agent without sandman: a pod that works once and exits. load-test.sh
+# creates N of them one after another, at uniformly random times. Without
+# sandman an agent has to request what it really needs (__WAKE_MEM__), so the
+# scheduler only runs as many as fit on the node; a pod that does not fit stays
+# Pending until a running one has finished and given its capacity back.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: __NAME__
+  namespace: default
+  labels: {app: agent}
+spec:
+  restartPolicy: Never
+  containers:
+  - name: agent
+    image: python:3.12-alpine
+    command: ["python", "-u", "/app/agent.py"]
+    resources:
+      requests: {memory: __WAKE_MEM__}
+      limits: {memory: 1280Mi}
+    env:
+    - {name: MEM_MIB, value: "1024"}
+    - {name: WINDOW_SECONDS, value: "0"}
+    - {name: START_AT, value: "__START_AT__"}
+    - {name: PROXY_URL, value: "__PROXY_URL__"}
+    - {name: EXIT_WHEN_DONE, value: "1"}
+    volumeMounts:
+    - {name: script, mountPath: /app}
+  volumes:
+  - name: script
+    configMap: {name: agent-script}

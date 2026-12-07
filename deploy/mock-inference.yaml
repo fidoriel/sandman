@@ -1,0 +1,24 @@
+# N mock inference servers, each holding MEM_MIB of resident memory.
+# Uses the script from the mock-upstream ConfigMap (deploy/proxy.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mock-inference, namespace: default}
+spec:
+  replicas: 10
+  selector: {matchLabels: {app: mock-inference}}
+  template:
+    metadata: {labels: {app: mock-inference}}
+    spec:
+      runtimeClassName: sandman
+      containers:
+      - name: mock
+        image: python:3.12-alpine
+        command: ["python", "-u", "/app/upstream.py"]
+        env:
+        - {name: MEM_MIB, value: "128"}
+        ports: [{containerPort: 9000}]
+        volumeMounts:
+        - {name: upstream, mountPath: /app}
+      volumes:
+      - name: upstream
+        configMap: {name: mock-upstream}

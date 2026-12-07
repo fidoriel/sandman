@@ -1,0 +1,36 @@
+# Proxy in front of a real, remote OpenAI-compatible API (no mock sidecar).
+# TARGET_URL is templated, e.g. https://api.mistral.ai. Clients use the pod IP directly (source IP is the pod lookup).
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sandman-proxy-remote, namespace: default}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: sandman-proxy}}
+  template:
+    metadata: {labels: {app: sandman-proxy}}
+    spec:
+      serviceAccountName: sandman-proxy
+      containers:
+      - name: proxy
+        image: sandman-proxy:dev
+        imagePullPolicy: Never
+        env:
+        - {name: TARGET_URL, value: "__TARGET_URL__"}
+        - {name: SANDMAN_SLEEP, value: "true"}
+        - {name: SANDMAN_RESIZE, value: "true"}
+        - {name: SANDMAN_SEED, value: "42"}
+        - {name: SANDMAN_SEED_FIELD, value: random_seed}
+        ports: [{containerPort: 8000}]
+        volumeMounts:
+        - {name: sandman-run, mountPath: /run/sandman}
+      volumes:
+      - name: sandman-run
+        hostPath: {path: /run/sandman, type: DirectoryOrCreate}
+---
+# Agents can use http://sandman-proxy.default:8000/v1: pod-to-Service traffic keeps the pod's source IP (no SNAT), which is what the pod lookup needs.
+apiVersion: v1
+kind: Service
+metadata: {name: sandman-proxy, namespace: default}
+spec:
+  selector: {app: sandman-proxy}
+  ports: [{port: 8000, targetPort: 8000}]

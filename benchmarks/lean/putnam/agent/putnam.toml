@@ -1,0 +1,32 @@
+# Agent for Leanstral behind an OpenAI-compatible endpoint. Placeholders are filled by entrypoint.sh.
+# Fields: Leanstral model card (vLLM agent file) and Vibe's own docs; compaction_model as in Vibe's built-in lean agent.
+display_name = "Putnam"
+description = "Lean 4 mode, self-hosted Leanstral"
+system_prompt_id = "lean"
+active_model = "leanstral"
+
+[[providers]]
+name = "vllm"
+api_base = "__MODEL_URL__"
+api_key_env_var = "MODEL_API_KEY"
+backend = "generic"
+reasoning_field_name = "reasoning_content"
+
+[[models]]
+name = "__MODEL_NAME__"
+provider = "vllm"
+alias = "leanstral"
+thinking = "high"
+temperature = 1.0
+auto_compact_threshold = 168000
+
+[compaction_model]
+name = "__MODEL_NAME__"
+provider = "vllm"
+alias = "leanstral-compact"
+temperature = 0.2
+thinking = "off"
+
+[tools.bash]
+default_timeout = 150
+max_timeout_seconds = 150

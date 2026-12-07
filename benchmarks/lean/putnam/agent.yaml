@@ -1,0 +1,38 @@
+# One challenge = one pod. Template: NAME (k8s-safe, e.g. putnam-1962-a1), MODEL_URL, MODEL_NAME, MAX_TURNS, IMAGE; key from Secret model-api.
+# The challenge file comes from the ConfigMap challenge-NAME (see run-challenge.sh),
+# an optional prompt from the ConfigMap prompt (key prompt.md).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: agent-__NAME__
+  labels: {app: agent, challenge: __NAME__}
+  annotations:
+    sandman.io/wake-requests: '{"agent":{"memory":"2Gi"}}'
+spec:
+  runtimeClassName: sandman
+  restartPolicy: Never
+  securityContext:
+    # CRIU cannot restore protection keys (V8) or io_uring rings (lake/libuv): the profile no-pkey.json (node: /var/lib/kubelet/seccomp) makes pkey_alloc and io_uring_setup fail with ENOSYS, the programs fall back.
+    seccompProfile: {type: Localhost, localhostProfile: no-pkey.json}
+  containers:
+    - name: agent
+      image: __IMAGE__
+      imagePullPolicy: IfNotPresent
+      env:
+        - {name: MODEL_URL, value: "__MODEL_URL__"}
+        - {name: MODEL_NAME, value: "__MODEL_NAME__"}
+        - {name: MAX_TURNS, value: "__MAX_TURNS__"}
+        - {name: CHALLENGE, value: "__NAME__"}
+        - name: MODEL_API_KEY
+          valueFrom: {secretKeyRef: {name: model-api, key: key, optional: true}}
+      resources:
+        requests: {memory: 2Gi}
+        limits: {memory: 2600Mi}
+      volumeMounts:
+        - {name: challenge, mountPath: /task/problem.lean, subPath: problem.lean, readOnly: true}
+        - {name: prompt, mountPath: /task/prompt.md, subPath: prompt.md, readOnly: true}
+  volumes:
+    - name: challenge
+      configMap: {name: challenge-__NAME__}
+    - name: prompt
+      configMap: {name: prompt, optional: true}

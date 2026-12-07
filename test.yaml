@@ -1,9 +1,16 @@
+# Client pod on the sandman runtime. Its main container writes a heartbeat to
+# /tmp/tick every 200ms; test.sh uses gaps in it to prove the container was
+# really frozen. test.sh execs curl in it so its pod IP is the request source.
 apiVersion: v1
 kind: Pod
-metadata: {name: curler}
+metadata: {name: curler, namespace: default}
 spec:
+  runtimeClassName: sandman
   restartPolicy: Never
   containers:
   - name: curl
     image: curlimages/curl:8.5.0
-    command: ["sh", "-c", "time curl -m 60 http://sleeper:8000/; echo ---; sleep 3600"]
+    command:
+    - sh
+    - -c
+    - 'while :; do cut -d" " -f1 /proc/uptime >> /tmp/tick; sleep 0.2; done'

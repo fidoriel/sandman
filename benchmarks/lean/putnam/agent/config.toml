@@ -1,0 +1,2 @@
+default_agent = "putnam"
+default_approval_policy = "auto-approve"

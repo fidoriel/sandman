@@ -1,0 +1,73 @@
+# The agent: waits a random time, takes MEM_MIB of memory, makes one generation
+# request through the proxy, checks the answer and the memory, gives it back.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: agent-script}
+data:
+  agent.py: |
+    import gc, hashlib, json, os, random, socket, time, urllib.request
+
+    MEM_MIB = int(os.environ["MEM_MIB"])
+    WINDOW = float(os.environ["WINDOW_SECONDS"])
+    START_AT = float(os.environ["START_AT"])
+    URL = os.environ["PROXY_URL"] + "/v1/chat/completions"
+    EXIT_WHEN_DONE = os.environ.get("EXIT_WHEN_DONE") == "1"
+    NAME = socket.gethostname()
+    EXPECTED = "Hello from mock"
+    STREAM = random.random() < 0.5 if os.environ.get("STREAM", "mixed") == "mixed" else os.environ["STREAM"] == "1"
+
+    def log(msg):
+        print(f"{time.time():.3f} {NAME} {msg}", flush=True)
+
+    # Idle until this agent's request time: with SPACING_SECONDS agent i (the
+    # number at the end of the pod name) requests i*SPACING after the start,
+    # else at a uniformly random time within WINDOW_SECONDS. Memory is only
+    # taken right before the request (the agent "works"), and given back after.
+    SPACING = float(os.environ.get("SPACING_SECONDS", "0"))
+    if SPACING > 0:
+        delay = int(NAME.rsplit("-", 1)[1]) * SPACING
+    else:
+        delay = random.uniform(0, WINDOW)
+    log(f"idle; stream={STREAM}; request at start+{delay:.1f}s")
+    time.sleep(max(0.0, START_AT + delay - time.time()))
+
+    # Resident memory: write every byte, and remember its checksum so we can
+    # tell whether a checkpoint/restore kept it intact.
+    t = time.time()
+    BALLAST = bytearray(b"\xa5") * (MEM_MIB << 20)
+    for i in range(0, len(BALLAST), 1 << 20):
+        BALLAST[i] = (i >> 20) & 0xFF  # make the pages distinguishable
+    SUM = hashlib.sha256(BALLAST).hexdigest()
+    log(f"ballast {MEM_MIB} MiB written in {time.time() - t:.1f}s")
+
+    t0 = time.time()
+    log("request start")
+    req = urllib.request.Request(
+        URL,
+        data=json.dumps({"model": "mock", "stream": STREAM}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=3600) as r:
+            body = r.read().decode()
+            status = r.status
+    except Exception as e:
+        log(f"request FAILED after {time.time() - t0:.2f}s: {type(e).__name__}: {e}")
+        raise SystemExit(1)
+
+    # Is the response complete and correct?
+    if STREAM:
+        events = [l[6:] for l in body.splitlines() if l.startswith("data: ")]
+        text = "".join(json.loads(e)["choices"][0]["delta"]["content"] for e in events if e != "[DONE]")
+        body_ok = bool(events) and events[-1] == "[DONE]" and text == EXPECTED
+    else:
+        text = json.loads(body)["choices"][0]["message"]["content"]
+        body_ok = text == EXPECTED
+    ballast_ok = hashlib.sha256(BALLAST).hexdigest() == SUM
+    log(f"request done status={status} latency={time.time() - t0:.2f}s "
+        f"body_ok={body_ok} ballast_ok={ballast_ok} text={text!r}")
+    del BALLAST
+    gc.collect()
+    if EXIT_WHEN_DONE:
+        raise SystemExit(0)  # pod completes and gives its capacity back
+    time.sleep(10**9)  # idle again, memory given back

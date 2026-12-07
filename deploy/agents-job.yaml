@@ -1,0 +1,33 @@
+# The same agents without sandman: N pods that each work once and exit. They
+# have to request what they really need (__WAKE_MEM__), so the scheduler only
+# starts as many as fit on the node; the others stay Pending until a pod has
+# finished and given its capacity back.
+apiVersion: batch/v1
+kind: Job
+metadata: {name: agents, namespace: default}
+spec:
+  completions: 10
+  parallelism: 10
+  backoffLimit: 20
+  template:
+    metadata: {labels: {app: agent}}
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: agent
+        image: python:3.12-alpine
+        command: ["python", "-u", "/app/agent.py"]
+        resources:
+          requests: {memory: __WAKE_MEM__}
+          limits: {memory: 1280Mi}
+        env:
+        - {name: MEM_MIB, value: "1024"}
+        - {name: WINDOW_SECONDS, value: "0"}
+        - {name: START_AT, value: "__START_AT__"}
+        - {name: PROXY_URL, value: "__PROXY_URL__"}
+        - {name: EXIT_WHEN_DONE, value: "1"}
+        volumeMounts:
+        - {name: script, mountPath: /app}
+      volumes:
+      - name: script
+        configMap: {name: agent-script}
